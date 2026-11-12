@@ -20,7 +20,7 @@ A report is sent only when you click Report this page in the toolbar popup, revi
 A report holds:
 
 - The page's address without the part after `?` or `#`, unless you tick the box that includes it. That part can contain search terms, which is why it is off by default.
-- The window's size and the extension's version.
+- The width the page is laid out at.
 - What maxwidth did on the page: its decision log and the style overrides it applied.
 - The layout around the text: the names, classes, widths and layout properties of the elements that hold it, and of any element reaching past the window.
 - The note you write, if any. Do not put personal information in it.
