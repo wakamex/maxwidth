@@ -22,5 +22,16 @@ class ChangesTest(unittest.TestCase):
                          ["a: PASS -> BROKEN", "b: BLOCKED -> PASS"])
 
 
+
+class RunElsewhereTest(unittest.TestCase):
+    def test_reads_the_last_line_as_the_report(self):
+        command = [sys.executable, "-c", "print('syncing'); print('{\"sites\": {}}'); raise SystemExit(2)"]
+        self.assertEqual(daily.run_elsewhere(command), {"sites": {}})
+
+    def test_no_output_is_a_failure(self):
+        with self.assertRaises(RuntimeError):
+            daily.run_elsewhere([sys.executable, "-c", "raise SystemExit(1)"])
+
+
 if __name__ == "__main__":
     unittest.main()

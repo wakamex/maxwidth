@@ -265,20 +265,28 @@ def main(argv=None) -> int:
                                      epilog="Exit status: 0 all PASS, 1 any BROKEN, 2 otherwise BLOCKED.")
     parser.add_argument("sites", nargs="*", help=f"sites to check: {', '.join(SITES)} (default: all)")
     parser.add_argument("--state", type=Path, help="Playwright storage state JSON (see firefox_state.py)")
+    parser.add_argument("--firefox-profile", action="store_true",
+                        help="use the sign-ins of this machine's default Firefox profile, read in memory")
     parser.add_argument("--config", type=Path, default=CONFIG, help=f"conversation URLs (default: {CONFIG})")
     parser.add_argument("--source", choices=["repo", "published"], default="repo",
                         help="check this checkout's CSS or the code UserStyles.world serves")
     parser.add_argument("--headed", action="store_true", help="show the browser (needs a display)")
     parser.add_argument("--artifacts", type=Path, help=f"where failures save screenshots and geometry (default: {ARTIFACTS}/<time>)")
-    parser.add_argument("--json", type=Path, help="also write the report here")
+    parser.add_argument("--json", type=Path, help="also write the report here; - prints only the report, as JSON")
     args = parser.parse_args(argv)
     if unknown := set(args.sites) - set(SITES):
         parser.error(f"unknown site: {', '.join(sorted(unknown))}")
     conversations = tomllib.loads(args.config.read_text()).get("conversations", {}) if args.config.exists() else {}
     state = json.loads(args.state.read_text()) if args.state else None
+    if args.firefox_profile:
+        import firefox_state
+        state = firefox_state.export(firefox_state.default_profile(firefox_state.firefox_home()))
     artifacts = args.artifacts or ARTIFACTS / datetime.now().strftime("%Y%m%dT%H%M%S")
     report = run(args.sites or list(SITES), conversations, state, args.source, args.headed, artifacts)
     report["artifacts"] = str(artifacts) if artifacts.exists() else None
+    if str(args.json) == "-":
+        print(json.dumps(report))
+        return exit_code(report)
     if args.json:
         args.json.write_text(json.dumps(report, indent=1))
     print(summary(report))

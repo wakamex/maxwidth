@@ -82,7 +82,7 @@ uv run --locked python check.py --state ~/.config/maxwidth/state.json
 uv run --locked python check.py chatgpt --state ~/.config/maxwidth/state.json --source published
 ```
 
-`--source repo` (the default) checks this checkout's CSS; `--source published` downloads what USw currently serves. Unit tests and the header lint need no dependencies:
+`--source repo` (the default) checks this checkout's CSS; `--source published` downloads what USw currently serves. On the machine where Firefox is signed in, `--firefox-profile` reads the default profile's sign-ins in memory instead of a state file, and `--json -` prints only the report, as JSON. Unit tests and the header lint need no dependencies:
 
 ```sh
 python3 -m unittest discover -s tests
@@ -99,7 +99,11 @@ python3 lint.py --base origin/main
 export_command = ["ssh", "HOST", "python", "-"]
 # Optional. Gets the subject as its last argument and the report on stdin.
 notify_command = ["python3", "/path/to/send-notification.py"]
+# Optional. Runs the check elsewhere and prints its report; export_command is then unused.
+check_command = ["/path/to/remote-check.sh"]
 ```
+
+Some sites' bot checks challenge one network address and not another: DeepSeek blocked every run from a server and passed from the PC where Firefox is signed in. `check_command` runs the check on such a machine. It should print the last line of `check.py --source published --firefox-profile --json -` run there, for example a script that copies this checkout over and runs it through SSH.
 
 A [systemd](https://systemd.io/) user timer runs it once a day:
 
