@@ -99,11 +99,12 @@ python3 lint.py --base origin/main
 export_command = ["ssh", "HOST", "python", "-"]
 # Optional. Gets the subject as its last argument and the report on stdin.
 notify_command = ["python3", "/path/to/send-notification.py"]
-# Optional. Runs the check elsewhere and prints its report; export_command is then unused.
+# Optional. Checks these sites elsewhere: gets them as arguments and prints the report.
 check_command = ["/path/to/remote-check.sh"]
+check_command_sites = ["deepseek"]
 ```
 
-Some sites' bot checks challenge one network address and not another: DeepSeek blocked every run from a server and passed from the PC where Firefox is signed in. `check_command` runs the check on such a machine. It should print the last line of `check.py --source published --firefox-profile --json -` run there, for example a script that copies this checkout over and runs it through SSH.
+Some sites' bot checks challenge one machine and not another: DeepSeek blocked every run from a server and passed from the PC where Firefox is signed in. `check_command` checks the sites in `check_command_sites` on such a machine, and the other sites are checked locally, so they keep their check when it is off. It gets the sites as arguments and should print the last line of `check.py --source published --firefox-profile --json - SITES` run there, for example a script that copies this checkout over and runs it through SSH.
 
 A [systemd](https://systemd.io/) user timer runs it once a day:
 

@@ -8,11 +8,13 @@ Reads `[daily]` from the check's config file:
     export_command = ["ssh", "windows", "python", "-"]   # gets firefox_state.py on stdin
     notify_command = ["python3", "/path/to/send.py"]      # optional; subject as last argument, body on stdin
     check_command = ["/path/to/remote-check.sh"]          # optional; see below
+    check_command_sites = ["deepseek"]
 
-With check_command, the check runs elsewhere instead: on the machine where Firefox is signed in,
-some sites' bot checks let it through where this machine's network address is challenged. The
-command prints the report of `check.py --source published --firefox-profile --json -` run there,
-and export_command is not used.
+The sites in check_command_sites are checked elsewhere: on the machine where Firefox is signed in,
+some sites' bot checks let the check through where this machine is challenged. The command gets
+those sites as its arguments and prints the report of
+`check.py --source published --firefox-profile --json - SITES` run there. The other sites are
+checked here as before, so they keep their check when that machine is off.
 
 The storage state stays in memory for the run and is never written to disk. The report goes to
 ~/.local/state/maxwidth/last.json; failure screenshots go beside it under runs/.
@@ -38,6 +40,11 @@ def export_state(command: list[str]) -> dict:
     return json.loads(result.stdout.replace(b"\0", b""))
 
 
+def failed(sites: list[str], error: Exception) -> dict:
+    return {s: {"verdict": check.BLOCKED, "viewports": [], "problems": [f"check failed: {type(error).__name__}: {error}"]}
+            for s in sites}
+
+
 def run_elsewhere(command: list[str]) -> dict:
     # check.py exits 1 or 2 for BROKEN or BLOCKED verdicts; only missing output is a failure.
     result = subprocess.run(command, capture_output=True, timeout=1800)
@@ -55,21 +62,38 @@ def changes(previous: dict | None, report: dict) -> list[str]:
             and (previous or result["verdict"] == check.BROKEN)]
 
 
+def check_sites(daily: dict, conversations: dict, artifacts: Path) -> dict:
+    """Check every site, those in check_command_sites through check_command and the rest here."""
+    elsewhere = [s for s in daily.get("check_command_sites", []) if s in check.SITES] if "check_command" in daily else []
+    here = [s for s in check.SITES if s not in elsewhere]
+    report = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "source": "published", "sites": {}}
+    places = []
+    if here:
+        try:
+            state = export_state(daily["export_command"])
+            report["sites"].update(check.run(here, conversations, state, "published", artifacts=artifacts)["sites"])
+        except Exception as e:
+            report["sites"].update(failed(here, e))
+        if artifacts.exists():
+            places.append(str(artifacts))
+    if elsewhere:
+        try:
+            remote = run_elsewhere([*daily["check_command"], *elsewhere])
+            report["sites"].update(remote["sites"])
+            if remote.get("artifacts"):
+                places.append(remote["artifacts"])
+        except Exception as e:
+            report["sites"].update(failed(elsewhere, e))
+    report["sites"] = {s: report["sites"][s] for s in check.SITES if s in report["sites"]}
+    report["artifacts"] = ", ".join(places) or None
+    return report
+
+
 def main() -> int:
     config = tomllib.loads(check.CONFIG.read_text())
     daily = config.get("daily", {})
     artifacts = check.ARTIFACTS / datetime.now().strftime("%Y%m%dT%H%M%S")
-    try:
-        if "check_command" in daily:
-            report = run_elsewhere(daily["check_command"])
-        else:
-            state = export_state(daily["export_command"])
-            report = check.run(list(check.SITES), config.get("conversations", {}), state, "published", artifacts=artifacts)
-            report["artifacts"] = str(artifacts) if artifacts.exists() else None
-    except Exception as e:
-        report = {"time": datetime.now().astimezone().isoformat(timespec="seconds"), "source": "published", "artifacts": None,
-                  "sites": {n: {"verdict": check.BLOCKED, "viewports": [],
-                                "problems": [f"check failed: {type(e).__name__}: {e}"]} for n in check.SITES}}
+    report = check_sites(daily, config.get("conversations", {}), artifacts)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     last = STATE_DIR / "last.json"
     previous = json.loads(last.read_text()) if last.exists() else None
