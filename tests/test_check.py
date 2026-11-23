@@ -82,6 +82,7 @@ class BlockedTest(unittest.TestCase):
         self.assertEqual(check.exit_code(sites("PASS", "PASS")), 0)
         self.assertEqual(check.exit_code(sites("PASS", "BLOCKED")), 2)
         self.assertEqual(check.exit_code(sites("BLOCKED", "BROKEN")), 1)
+        self.assertEqual(check.exit_code(sites("PASS", "SIGNED_OUT")), 2)
 
 
 class StyleTest(unittest.TestCase):

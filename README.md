@@ -28,7 +28,8 @@ Each site gets one of three verdicts:
 | --- | --- |
 | PASS | The conversation rendered at every width and every condition held. |
 | BROKEN | The conversation rendered, and with the style applied at least one condition failed. |
-| BLOCKED | The conversation could not be verified: HTTP error, network failure, bot check or CAPTCHA, signed-out redirect, missing conversation, or a page replaced by a challenge while measuring. A BLOCKED site says nothing about the style. |
+| SIGNED_OUT | The site sent the check to its sign-in page: the exported sign-in has expired. Signing in again in Firefox fixes it, so the daily check reports it apart from BLOCKED, and the change from PASS sends a notification at once. |
+| BLOCKED | The conversation could not be verified: HTTP error, network failure, bot check or CAPTCHA, missing conversation, or a page replaced by a challenge while measuring. A BLOCKED site says nothing about the style. |
 
 `check.py` exits 0 when every site passes, 1 when any is BROKEN, and 2 otherwise.
 
@@ -135,7 +136,7 @@ systemctl --user enable --now maxwidth-check.timer
 journalctl --user -u maxwidth-check.service -n 40
 ```
 
-If the machine with Firefox is off or unreachable, every site reports BLOCKED for that day.
+If the machine that `check_command` reaches is off or unreachable, the sites in `check_command_sites` report BLOCKED for that day, and the others are checked as usual.
 
 ## Investigating a failure
 

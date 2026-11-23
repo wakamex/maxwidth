@@ -1,7 +1,7 @@
 """Live layout check for the wide-chat user styles.
 
 Loads a real conversation per site with a Playwright storage state, measures the
-layout, injects the style, measures again, and reports PASS, BROKEN, or BLOCKED.
+layout, injects the style, measures again, and reports PASS, BROKEN, SIGNED_OUT or BLOCKED.
 Only geometry is recorded; message text never leaves the page.
 """
 
@@ -20,7 +20,7 @@ CONFIG = Path.home() / ".config/maxwidth/config.toml"
 ARTIFACTS = Path.home() / ".local/state/maxwidth/runs"
 PUBLISHED = "https://userstyles.world/api/style/{}.user.css"
 
-PASS, BROKEN, BLOCKED = "PASS", "BROKEN", "BLOCKED"
+PASS, BROKEN, SIGNED_OUT, BLOCKED = "PASS", "BROKEN", "SIGNED_OUT", "BLOCKED"
 
 # Desktop, narrow desktop, and phone.
 VIEWPORTS = [(1600, 1000), (1100, 800), (390, 844)]
@@ -189,7 +189,8 @@ def check_site(browser, name: str, site: Site, url: str, state: dict, user_agent
             text = "" if rendered else page.title() + " " + page.evaluate("document.body ? document.body.innerText.slice(0, 3000) : ''")
             reason = blocked_reason(response.status if response else None, page.url, host, rendered, text)
             if reason:
-                run.update(verdict=BLOCKED, problems=[reason])
+                # An expired sign-in is fixed by signing in again; a bot check is not.
+                run.update(verdict=SIGNED_OUT if reason == "signed out" else BLOCKED, problems=[reason])
             else:
                 page.wait_for_timeout(2_000)
                 args = [site.marker, site.pane, list(site.fill), list(site.inside), site.bubbles, targets]
@@ -215,7 +216,8 @@ def check_site(browser, name: str, site: Site, url: str, state: dict, user_agent
         ctx.close()
         runs.append(run)
     verdicts = {r["verdict"] for r in runs}
-    verdict = BROKEN if BROKEN in verdicts else PASS if verdicts == {PASS} else BLOCKED
+    verdict = (BROKEN if BROKEN in verdicts else SIGNED_OUT if SIGNED_OUT in verdicts
+               else PASS if verdicts == {PASS} else BLOCKED)
     return {"verdict": verdict, "viewports": [{k: r[k] for k in ("viewport", "verdict", "problems")} for r in runs]}
 
 
@@ -257,12 +259,12 @@ def summary(report: dict) -> str:
 
 def exit_code(report: dict) -> int:
     verdicts = {r["verdict"] for r in report["sites"].values()}
-    return 1 if BROKEN in verdicts else 2 if BLOCKED in verdicts else 0
+    return 1 if BROKEN in verdicts else 2 if verdicts & {BLOCKED, SIGNED_OUT} else 0
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-                                     epilog="Exit status: 0 all PASS, 1 any BROKEN, 2 otherwise BLOCKED.")
+                                     epilog="Exit status: 0 all PASS, 1 any BROKEN, 2 otherwise SIGNED_OUT or BLOCKED.")
     parser.add_argument("sites", nargs="*", help=f"sites to check: {', '.join(SITES)} (default: all)")
     parser.add_argument("--state", type=Path, help="Playwright storage state JSON (see firefox_state.py)")
     parser.add_argument("--firefox-profile", action="store_true",
