@@ -90,7 +90,9 @@ MEASURE = """([marker, paneSel, fill, inside, bubbles, targets]) => {
   const scroller = e => { for (let x = e && e.parentElement; x; x = x.parentElement) {
     const o = getComputedStyle(x).overflowY; if (o === 'auto' || o === 'scroll') return x; } return null; };
   const first = document.querySelector(marker);
-  const pane = paneSel ? document.querySelector(paneSel) : scroller(first);
+  // The visible match: a page can keep a hidden copy of the pane (ChatGPT
+  // did, measured as 0px wide), which would put the whole conversation outside it.
+  const pane = (paneSel && all(paneSel)[0]) || scroller(first);
   const map = sels => Object.fromEntries(sels.map(s => [s, all(s).map(box)]));
   return {
     rendered: !!first,
