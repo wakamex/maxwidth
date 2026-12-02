@@ -33,6 +33,10 @@ class RunElsewhereTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             daily.run_elsewhere([sys.executable, "-c", "raise SystemExit(1)"])
 
+    def test_a_failure_names_the_error(self):
+        with self.assertRaisesRegex(RuntimeError, "Connection timed out"):
+            daily.run_elsewhere([sys.executable, "-c", "import sys; sys.exit('ssh: Connection timed out')"])
+
 
 
 class CheckSitesTest(unittest.TestCase):

@@ -50,7 +50,8 @@ def run_elsewhere(command: list[str]) -> dict:
     result = subprocess.run(command, capture_output=True, timeout=1800)
     lines = result.stdout.replace(b"\0", b"").decode(errors="replace").strip().splitlines()
     if not lines:
-        raise RuntimeError(f"check command exited {result.returncode} with no report")
+        error = result.stderr.replace(b"\0", b"").decode(errors="replace").strip().splitlines()[-3:]
+        raise RuntimeError(f"check command exited {result.returncode} with no report" + (f": {' / '.join(error)}" if error else ""))
     return json.loads(lines[-1])
 
 
