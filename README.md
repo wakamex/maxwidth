@@ -28,7 +28,7 @@ Each site gets one of three verdicts:
 | --- | --- |
 | PASS | The conversation rendered at every width and every condition held. |
 | BROKEN | The conversation rendered, and with the style applied at least one condition failed. |
-| SIGNED_OUT | The site sent the check to its sign-in page: the exported sign-in has expired. Signing in again in Firefox fixes it, so the daily check reports it apart from BLOCKED, and the change from PASS sends a notification at once. |
+| SIGNED_OUT | The site sent the check to its sign-in page: the exported sign-in has expired. Signing in again in Firefox fixes it, so the check reports it apart from BLOCKED. |
 | BLOCKED | The conversation could not be verified: HTTP error, network failure, bot check or CAPTCHA, missing conversation, or a page replaced by a challenge while measuring. A BLOCKED site says nothing about the style. |
 
 `check.py` exits 0 when every site passes, 1 when any is BROKEN, and 2 otherwise.
@@ -92,7 +92,7 @@ python3 lint.py --base origin/main
 
 ## Daily check
 
-`daily.py` exports the sign-in state, checks the published styles, saves the report to `~/.local/state/maxwidth/last.json`, and runs a notification command when any site's verdict changes from the previous run, or on the first run when a site is BROKEN. Configure it in the same file:
+`daily.py` exports the sign-in state, checks the published styles, saves the report to `~/.local/state/maxwidth/last.json`, and runs a notification command when a site needs attention: it turns BROKEN or SIGNED_OUT, or bot checks have kept it BLOCKED for a week. A BLOCKED run says nothing about the style, so each site is compared with its last verdict that was not BLOCKED, and a site that flips between PASS and BLOCKED sends nothing. Configure it in the same file:
 
 ```toml
 [daily]
@@ -112,7 +112,7 @@ A [systemd](https://systemd.io/) user timer runs it once a day:
 ```ini
 # ~/.config/systemd/user/maxwidth-check.service
 [Unit]
-# Optional: a run in which a verdict changes exits with status 1, so a handler such as this one hears about it.
+# Optional: a run that sends a notification exits with status 1, so a handler such as this one hears about it.
 OnFailure=agent-notify@%n.service
 
 [Service]

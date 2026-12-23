@@ -1,7 +1,10 @@
-"""Daily live check of the published styles, with a notification when a verdict changes.
+"""Daily live check of the published styles, with a notification when a site needs attention.
 
-A run in which a verdict changes exits with status 1, so a systemd OnFailure= handler hears
-about it as well as the notify_command; a run with no change exits 0.
+A site needs attention when it turns BROKEN or SIGNED_OUT, or when bot checks have kept it
+BLOCKED for a week. BLOCKED alone says nothing about the style, so a site's verdict is compared
+with its last verdict that was not BLOCKED, and a site that flips between PASS and BLOCKED sends
+nothing. A run that sends a notification exits with status 1, so a systemd OnFailure= handler
+hears about it as well as the notify_command; any other run exits 0.
 
 Reads `[daily]` from the check's config file:
 
@@ -24,12 +27,14 @@ import json
 import subprocess
 import sys
 import tomllib
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import check
 
 STATE_DIR = Path.home() / ".local/state/maxwidth"
+ALERTS = (check.BROKEN, check.SIGNED_OUT)
+STALE = timedelta(days=7)
 
 
 def export_state(command: list[str]) -> dict:
@@ -55,12 +60,33 @@ def run_elsewhere(command: list[str]) -> dict:
     return json.loads(lines[-1])
 
 
-def changes(previous: dict | None, report: dict) -> list[str]:
-    old = (previous or {}).get("sites", {})
-    return [f"{name}: {old.get(name, {}).get('verdict', 'none')} -> {result['verdict']}"
-            for name, result in report["sites"].items()
-            if result["verdict"] != old.get(name, {}).get("verdict")
-            and (previous or result["verdict"] == check.BROKEN)]
+def last_seen(previous: dict | None) -> dict:
+    """Each site's last verdict other than BLOCKED before this run, with the time of its run."""
+    if previous is None:
+        return {}
+    if "seen" in previous:
+        return previous["seen"]
+    return {n: {"verdict": r["verdict"], "time": previous["time"]}
+            for n, r in previous["sites"].items() if r["verdict"] != check.BLOCKED}
+
+
+def seen(previous: dict | None, report: dict) -> dict:
+    return last_seen(previous) | {n: {"verdict": r["verdict"], "time": report["time"]}
+                                  for n, r in report["sites"].items() if r["verdict"] != check.BLOCKED}
+
+
+def alerts(previous: dict | None, report: dict) -> list[str]:
+    """The sites that turned BROKEN or SIGNED_OUT, or whose BLOCKED run just reached a week."""
+    before, out = last_seen(previous), []
+    for name, result in report["sites"].items():
+        verdict, last = result["verdict"], before.get(name)
+        if verdict in ALERTS and verdict != (last or {}).get("verdict"):
+            out.append(f"{name}: {(last or {}).get('verdict', 'none')} -> {verdict}")
+        elif verdict == check.BLOCKED and last:
+            since = datetime.fromisoformat(last["time"])
+            if datetime.fromisoformat(report["time"]) - since >= STALE > datetime.fromisoformat(previous["time"]) - since:
+                out.append(f"{name}: BLOCKED since its last check on {since.date()}")
+    return out
 
 
 def check_sites(daily: dict, conversations: dict, artifacts: Path) -> dict:
@@ -98,14 +124,15 @@ def main() -> int:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     last = STATE_DIR / "last.json"
     previous = json.loads(last.read_text()) if last.exists() else None
+    report["seen"] = seen(previous, report)
     last.write_text(json.dumps(report, indent=1))
     body = check.summary(report) + (f"\n\nArtifacts: {report['artifacts']}" if report["artifacts"] else "")
     print(body)
-    changed = changes(previous, report)
+    changed = alerts(previous, report)
     if changed and daily.get("notify_command"):
         subject = "maxwidth: " + "; ".join(changed)
         subprocess.run([*daily["notify_command"], subject], input=body.encode(), check=True, timeout=120)
-    # A changed verdict also fails the unit, for an OnFailure= handler; the report above is its output.
+    # A notification also fails the unit, for an OnFailure= handler; the report above is its output.
     return 1 if changed else 0
 
 
